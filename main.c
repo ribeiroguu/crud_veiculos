@@ -1,58 +1,38 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ctype.h>
 #include <time.h>
 
 typedef struct {
     char placa[10];
     char marca[30];
     char modelo[30];
-    int ano_fabricacao;
-} Veiculo;
+    int anofabricacao;
+} veiculo;
 
 #define ARQUIVO_BIN "veiculos.bin"
 #define ANO_MINIMO 1920
 #define MAX_VEICULOS 1000
 
-/* ---------- Utilitarios de tela e entrada ---------- */
-void limparTela();
+
+void limpartela();
 void pausar();
-void exibirCabecalho(const char *titulo);
-void descartarRestoLinha();
-void lerTexto(const char *mensagem, char *destino, int tamanho);
-int lerInteiro(const char *mensagem, int *valor);
-int anoAtual();
-int anoValido(int ano);
-int lerAno(const char *mensagem, int permitir_zero);
-
-/* ---------- Utilitarios de texto ---------- */
-int compararSemCaixa(const char *a, const char *b);
-void normalizarPlaca(char *placa);
-
-/* ---------- Ordenacao ---------- */
-void trocarVeiculos(Veiculo *a, Veiculo *b);
-void quickSort(Veiculo *lista, int inicio, int fim,
-               int (*comparar)(const Veiculo *, const Veiculo *));
-int compararPorModelo(const Veiculo *a, const Veiculo *b);
-int compararPorAno(const Veiculo *a, const Veiculo *b);
-
-/* ---------- Acesso ao arquivo ---------- */
-int buscarIndicePlaca(const char *placa_buscada, Veiculo *encontrado);
-int verificarPlacaExiste(const char *placa_buscada);
-
-/* ---------- Funcionalidades ---------- */
-void cadastrarVeiculo();
-void listarVeiculos();
-void alterarVeiculo();
-void menuRelatorios();
-void relatorioPorMarca();
-void relatorioPorAno();
+void exibircabecalho(char *titulo);
+int verificarplacaexiste(char *placabuscada);
+void cadastrarveiculo();
+void relatoriopormarca();
+void menurelatorios();
+void listarveiculos();
+int buscarindiceplaca(char *placabuscada);
+int anoatual();
+int anovalido(int ano);
+int ler_ano(char *mensagem, int permitirzero);
+void alterarveiculo();
 
 int main() {
     int opcao;
     do {
-        exibirCabecalho("MENU PRINCIPAL");
+        exibircabecalho("MENU PRINCIPAL");
         printf("1. Cadastrar Veiculo \n");
         printf("2. Listar Veiculos \n");
         printf("3. Alterar Veiculo \n");
@@ -61,33 +41,33 @@ int main() {
         printf("6. Submenu de Relatorios\n");
         printf("0. Sair do Sistema\n");
         printf("==================================================\n");
-        if (!lerInteiro("Escolha uma opcao: ", &opcao)) {
-            opcao = -1;
-        }
+        printf("Escolha uma opcao: ");
+        scanf("%d", &opcao);
 
         switch (opcao) {
             case 1:
-                cadastrarVeiculo();
+                cadastrarveiculo();
                 break;
             case 2:
-                listarVeiculos();
+                listarveiculos();
                 break;
             case 3:
-                alterarVeiculo();
+                alterarveiculo();
+                pausar();
                 break;
             case 4:
-                exibirCabecalho("BUSCA DE VEICULO");
+                exibircabecalho("BUSCA DE VEICULO");
                 pausar();
                 break;
             case 5:
-                exibirCabecalho("EXCLUSAO DE VEICULO");
+                exibircabecalho("EXCLUSAO DE VEICULO");
                 pausar();
                 break;
             case 6:
-                menuRelatorios();
+                menurelatorios();
                 break;
             case 0:
-                exibirCabecalho("AGRADECO PELA PARTICIPACAO");
+                exibircabecalho("AGRADECO PELA PARTICIPACAO");
                 printf("Saindo do sistema...Ate logo!\n");
                 break;
             default:
@@ -98,11 +78,7 @@ int main() {
     return 0;
 }
 
-/* =================================================
-   UTILITARIOS DE TELA E ENTRADA
-   ================================================= */
-
-void limparTela() {
+void limpartela() {
     #ifdef _WIN32
         system("cls");
     #else
@@ -110,14 +86,14 @@ void limparTela() {
     #endif
 }
 
-// Toda leitura usa fgets, para o buffer chegar limpo
 void pausar() {
     printf("\nPressione ENTER para continuar...");
-    descartarRestoLinha();
+    getchar();
+    getchar();
 }
 
-void exibirCabecalho(const char *titulo) {
-    limparTela();
+void exibircabecalho(char *titulo) {
+    limpartela();
     printf("==================================================\n");
     printf("  SISTEMA DE GERENCIAMENTO DE VEICULOS\n");
     printf("==================================================\n");
@@ -125,197 +101,44 @@ void exibirCabecalho(const char *titulo) {
     printf("==================================================\n\n");
 }
 
-void descartarRestoLinha() {
-    int c;
-    while ((c = getchar()) != '\n' && c != EOF);
-}
-
-// Le uma linha de texto com limite de tamanho (evita estouro de buffer).
-// Rejeita texto vazio e texto maior que o campo, pedindo de novo.
-void lerTexto(const char *mensagem, char *destino, int tamanho) {
-    while (1) {
-        printf("%s", mensagem);
-        if (fgets(destino, tamanho, stdin) == NULL) {
-            destino[0] = '\0';
-            return;
-        }
-
-        char *quebra = strchr(destino, '\n');
-        if (quebra != NULL) {
-            *quebra = '\0';
-        } else if (!feof(stdin)) {
-            descartarRestoLinha();
-            printf("Texto muito longo! Maximo de %d caracteres.\n", tamanho - 1);
-            continue;
-        }
-
-        if (destino[0] != '\0') {
-            return;
-        }
-        printf("O campo nao pode ficar vazio.\n");
-    }
-}
-
-// Retorna 1 se leu um inteiro valido, 0 caso contrario
-int lerInteiro(const char *mensagem, int *valor) {
-    char linha[32];
-    char extra;
-
-    printf("%s", mensagem);
-    if (fgets(linha, sizeof(linha), stdin) == NULL) {
-        return 0;
-    }
-    if (strchr(linha, '\n') == NULL && !feof(stdin)) {
-        descartarRestoLinha();
-        return 0;
-    }
-    // "%d %c" == 1 garante que nao ha lixo depois do numero (ex.: "12abc")
-    return sscanf(linha, "%d %c", valor, &extra) == 1;
-}
-
-int anoAtual() {
-    time_t agora = time(NULL);
-    struct tm *t = localtime(&agora);
-    return t->tm_year + 1900;
-}
-
-int anoValido(int ano) {
-    return ano >= ANO_MINIMO && ano <= anoAtual() + 1;
-}
-
-int lerAno(const char *mensagem, int permitir_zero) {
-    int ano;
-    while (1) {
-        if (!lerInteiro(mensagem, &ano)) {
-            ano = -1;
-        }
-        if ((permitir_zero && ano == 0) || anoValido(ano)) {
-            return ano;
-        }
-        printf("Ano invalido! Informe um ano entre %d e %d.\n", ANO_MINIMO, anoAtual() + 1);
-    }
-}
-
-/* =================================================
-   UTILITARIOS DE TEXTO
-   ================================================= */
-int compararSemCaixa(const char *a, const char *b) {
-    while (*a != '\0' && *b != '\0') {
-        int diferenca = tolower((unsigned char)*a) - tolower((unsigned char)*b);
-        if (diferenca != 0) {
-            return diferenca;
-        }
-        a++;
-        b++;
-    }
-    return tolower((unsigned char)*a) - tolower((unsigned char)*b);
-}
-
-// Grava todas as placas em maiusculas para manter um formato unico
-void normalizarPlaca(char *placa) {
-    for (int i = 0; placa[i] != '\0'; i++) {
-        placa[i] = (char)toupper((unsigned char)placa[i]);
-    }
-}
-
-/* =================================================
-   ORDENACAO 
-   ================================================= */
-void trocarVeiculos(Veiculo *a, Veiculo *b) {
-    Veiculo temp = *a;
-    *a = *b;
-    *b = temp;
-}
-
-// Quick sort generico: o criterio de ordenacao vem pela funcao "comparar".
-void quickSort(Veiculo *lista, int inicio, int fim,
-               int (*comparar)(const Veiculo *, const Veiculo *)) {
-    if (inicio >= fim) {
-        return;
-    }
-
-    int meio = inicio + (fim - inicio) / 2;
-    trocarVeiculos(&lista[meio], &lista[fim]); // leva o pivo para o fim
-
-    int i = inicio;
-    for (int j = inicio; j < fim; j++) {
-        if (comparar(&lista[j], &lista[fim]) < 0) {
-            trocarVeiculos(&lista[i], &lista[j]);
-            i++;
-        }
-    }
-    trocarVeiculos(&lista[i], &lista[fim]); // pivo na posicao final
-
-    quickSort(lista, inicio, i - 1, comparar);
-    quickSort(lista, i + 1, fim, comparar);
-}
-
-int compararPorModelo(const Veiculo *a, const Veiculo *b) {
-    return compararSemCaixa(a->modelo, b->modelo);
-}
-
-// Ordena por ano e desempata por modelo
-int compararPorAno(const Veiculo *a, const Veiculo *b) {
-    if (a->ano_fabricacao != b->ano_fabricacao) {
-        return a->ano_fabricacao - b->ano_fabricacao;
-    }
-    return compararSemCaixa(a->modelo, b->modelo);
-}
-
-/* =================================================
-   ACESSO AO ARQUIVO
-   ================================================= */
-
-// Retorna o indice do registro (ou -1) e, se "encontrado" nao for NULL,
-// copia o veiculo para ele. Assim uma unica leitura do arquivo resolve.
-int buscarIndicePlaca(const char *placa_buscada, Veiculo *encontrado) {
+int verificarplacaexiste(char *placabuscada) {
     FILE *file = fopen(ARQUIVO_BIN, "rb");
     if (file == NULL) {
-        return -1;
+        return 0;
     }
 
-    Veiculo v;
-    int i = 0;
-    while (fread(&v, sizeof(Veiculo), 1, file) == 1) {
-        // comparacao sem caixa mantem compatibilidade com placas antigas gravadas em minusculas
-        if (compararSemCaixa(v.placa, placa_buscada) == 0) {
-            if (encontrado != NULL) {
-                *encontrado = v;
-            }
+    veiculo v;
+    while (fread(&v, sizeof(veiculo), 1, file) == 1) {
+        if (strcasecmp(v.placa, placabuscada) == 0) {
             fclose(file);
-            return i;
+            return 1;
         }
-        i++;
     }
     fclose(file);
-    return -1;
+    return 0;
 }
 
-int verificarPlacaExiste(const char *placa_buscada) {
-    return buscarIndicePlaca(placa_buscada, NULL) != -1;
-}
+void cadastrarveiculo() {
+    exibircabecalho("CADASTRO DE NOVO VEICULO");
 
-/* =================================================
-   FUNCIONALIDADES
-   ================================================= */
+    veiculo novo;
 
-void cadastrarVeiculo() {
-    exibirCabecalho("CADASTRO DE NOVO VEICULO");
+    printf("Digite a Placa: ");
+    scanf(" %[^\n]", novo.placa);
 
-    Veiculo novo = {0}; // zera a struct para nao gravar lixo de memoria no arquivo
-
-    lerTexto("Digite a Placa: ", novo.placa, sizeof(novo.placa));
-    normalizarPlaca(novo.placa);
-
-    if (verificarPlacaExiste(novo.placa)) {
+    if (verificarplacaexiste(novo.placa)) {
         printf("\n Ja existe um veiculo cadastrado com a placa '%s'!\n", novo.placa);
         pausar();
         return;
     }
+    printf("Digite a Marca: ");
+    scanf(" %[^\n]", novo.marca);
 
-    lerTexto("Digite a Marca: ", novo.marca, sizeof(novo.marca));
-    lerTexto("Digite o Modelo: ", novo.modelo, sizeof(novo.modelo));
-    novo.ano_fabricacao = lerAno("Digite o Ano de Fabricacao: ", 0);
+    printf("Digite o Modelo: ");
+    scanf(" %[^\n]", novo.modelo);
+
+    printf("Digite o Ano de Fabricacao: ");
+    scanf("%d", &novo.anofabricacao);
 
     FILE *file = fopen(ARQUIVO_BIN, "ab");
     if (file == NULL) {
@@ -324,152 +147,19 @@ void cadastrarVeiculo() {
         return;
     }
 
-    fwrite(&novo, sizeof(Veiculo), 1, file);
+    fwrite(&novo, sizeof(veiculo), 1, file);
     fclose(file);
 
     printf("\n Veiculo cadastrado com sucesso!\n");
     pausar();
 }
 
-void listarVeiculos() {
-    exibirCabecalho("LISTAGEM DE VEICULOS");
-
-    FILE *file = fopen(ARQUIVO_BIN, "rb");
-    if (file == NULL) {
-        printf("\nNao ha veiculos cadastrados!\n");
-        pausar();
-        return;
-    }
-
-    Veiculo v;
-    int i = 0;
-    while (fread(&v, sizeof(Veiculo), 1, file) == 1) {
-        printf("*Veiculo %d*\n", i + 1);
-        printf("Placa: %s\n", v.placa);
-        printf("Marca: %s\n", v.marca);
-        printf("Modelo: %s\n", v.modelo);
-        printf("Ano de Fabricacao: %d\n", v.ano_fabricacao);
-        printf("----------------------------------------\n");
-        i++;
-    }
-    fclose(file);
-
-    if (i == 0) {
-        printf("\nNao ha veiculos cadastrados!\n");
-    }
-    pausar();
-}
-
-void alterarVeiculo() {
-    exibirCabecalho("ALTERACAO DE VEICULO");
-
-    char chave_primaria[10];
-    lerTexto("Digite a placa do veiculo que deseja alterar: ", chave_primaria, sizeof(chave_primaria));
-    normalizarPlaca(chave_primaria);
-
-    // Uma unica leitura: ja devolve o indice e os dados atuais
-    Veiculo alterado;
-    int i = buscarIndicePlaca(chave_primaria, &alterado);
-    if (i == -1) {
-        printf("\nVeiculo com a placa '%s' nao encontrado!\n", chave_primaria);
-        pausar();
-        return;
-    }
-
-    printf("\nDados atuais:\n");
-    printf("Placa: %s\n", alterado.placa);
-    printf("Marca: %s\n", alterado.marca);
-    printf("Modelo: %s\n", alterado.modelo);
-    printf("Ano de Fabricacao: %d\n", alterado.ano_fabricacao);
-    printf("\nDigite os novos dados ('-' mantem o valor atual; no ano, use 0).\n\n");
-
-    Veiculo novo = alterado;
-    char mensagem[80];
-    char placa_temp[sizeof(novo.placa)];
-    char texto_temp[sizeof(novo.marca)]; // marca e modelo tem o mesmo tamanho
-
-    int placa_ok;
-    do {
-        placa_ok = 1;
-        snprintf(mensagem, sizeof(mensagem), "Nova Placa [%s]: ", alterado.placa);
-        lerTexto(mensagem, placa_temp, sizeof(placa_temp));
-
-        if (strcmp(placa_temp, "-") != 0) {
-            normalizarPlaca(placa_temp);
-            if (compararSemCaixa(placa_temp, alterado.placa) != 0 && verificarPlacaExiste(placa_temp)) {
-                printf("Ja existe um veiculo com a placa '%s'! Tente outra.\n", placa_temp);
-                placa_ok = 0;
-            } else {
-                strcpy(novo.placa, placa_temp);
-            }
-        }
-    } while (!placa_ok);
-
-    snprintf(mensagem, sizeof(mensagem), "Nova Marca [%s]: ", alterado.marca);
-    lerTexto(mensagem, texto_temp, sizeof(texto_temp));
-    if (strcmp(texto_temp, "-") != 0) {
-        strcpy(novo.marca, texto_temp);
-    }
-
-    snprintf(mensagem, sizeof(mensagem), "Novo Modelo [%s]: ", alterado.modelo);
-    lerTexto(mensagem, texto_temp, sizeof(texto_temp));
-    if (strcmp(texto_temp, "-") != 0) {
-        strcpy(novo.modelo, texto_temp);
-    }
-
-    snprintf(mensagem, sizeof(mensagem), "Novo Ano de Fabricacao [%d]: ", alterado.ano_fabricacao);
-    int ano = lerAno(mensagem, 1);
-    if (ano != 0) {
-        novo.ano_fabricacao = ano;
-    }
-
-    FILE *file = fopen(ARQUIVO_BIN, "r+b");
-    if (file == NULL) {
-        printf("\nERRO: Nao foi possivel abrir o arquivo para gravacao!\n");
-        pausar();
-        return;
-    }
-    fseek(file, (long)i * sizeof(Veiculo), SEEK_SET);
-    fwrite(&novo, sizeof(Veiculo), 1, file);
-    fclose(file);
-
-    printf("\n Veiculo alterado com sucesso!\n");
-    pausar();
-}
-
-void menuRelatorios() {
-    int opcao;
-    do {
-        exibirCabecalho("SUBMENU DE RELATORIOS");
-        printf("1. Listar Veiculos por Marca\n");
-        printf("2. Listar Veiculos por Ano de Fabricacao\n");
-        printf("0. Voltar ao Menu Principal\n");
-        printf("--------------------------------------------------\n");
-        if (!lerInteiro("Escolha uma opcao: ", &opcao)) {
-            opcao = -1;
-        }
-
-        switch (opcao) {
-            case 1:
-                relatorioPorMarca();
-                break;
-            case 2:
-                relatorioPorAno();
-                break;
-            case 0:
-                break;
-            default:
-                printf("\nOpcao invalida!\n");
-                pausar();
-        }
-    } while (opcao != 0);
-}
-
-void relatorioPorMarca() {
-    exibirCabecalho("RELATORIO: Por Marca");
+void relatoriopormarca(){
+    exibircabecalho("RELATORIO: Por Marca");
 
     char marca[30];
-    lerTexto("Digite a marca: ", marca, sizeof(marca));
+    printf("Digite a marca: ");
+    scanf(" %[^\n]", marca);
 
     FILE *file = fopen(ARQUIVO_BIN, "rb");
     if (file == NULL) {
@@ -478,13 +168,13 @@ void relatorioPorMarca() {
         return;
     }
 
-    Veiculo lista[MAX_VEICULOS]; // defini um valor fixo para o tamanho do array, mas poderia ser dinamico
-    Veiculo v;
+    veiculo lista[MAX_VEICULOS];//defini um valor fixo para o tamanho do array, mas poderia ser dinamico
+    veiculo v;
     int total = 0;
-    while (total < MAX_VEICULOS && fread(&v, sizeof(Veiculo), 1, file) == 1) {
-        // aqui vai listar apenas os veiculos que possuem a marca digitada pelo usuario
-        // nao e case sensitive
-        if (compararSemCaixa(v.marca, marca) == 0) {
+    while (total < MAX_VEICULOS && fread(&v, sizeof(veiculo), 1, file) == 1) {
+        //aqui vai listar apenas os veiculos que possuem a marca digitada pelo usuario
+        //nao é case sensitive
+        if (strcasecmp(v.marca, marca) == 0) {
             lista[total] = v;
             total++;
         }
@@ -497,32 +187,59 @@ void relatorioPorMarca() {
         return;
     }
 
-    quickSort(lista, 0, total - 1, compararPorModelo);
+    //usei o bubble sort para ordenar os veiculos por modelo em ordem alfabetica
+    for (int i = 0; i < total - 1; i++) {
+        for (int j = 0; j < total - 1 - i; j++) {
+            if (strcasecmp(lista[j].modelo, lista[j + 1].modelo) > 0) {
+            veiculo temp = lista[j];
+            lista[j] = lista[j + 1];
+            lista[j + 1] = temp;
+            }
+        }
+    }
 
     printf("\nVeiculos da marca %s (ordem alfabetica por modelo):\n\n", marca);
     for (int i = 0; i < total; i++) {
         printf("Modelo: %s\n", lista[i].modelo);
         printf("Placa: %s\n", lista[i].placa);
-        printf("Ano de Fabricacao: %d\n", lista[i].ano_fabricacao);
+        printf("Ano de Fabricacao: %d\n", lista[i].anofabricacao);
         printf("----------------------------------------\n");
     }
     printf("Total: %d veiculo(s)\n", total);
     pausar();
 }
 
-// Mesma estrutura do relatorio por marca: filtrar -> ordenar -> imprimir.
-// Aceita um intervalo de anos; para um ano so, basta informar o mesmo ano duas vezes.
-void relatorioPorAno() {
-    exibirCabecalho("RELATORIO: Por Ano de Fabricacao");
+void menurelatorios() {
+    int opcao;
+    do {
+        exibircabecalho("SUBMENU DE RELATORIOS");
+        printf("1. Listar Veiculos por Marca\n");
+        printf("2. Listar Veiculos por Ano de Fabricacao\n");
+        printf("0. Voltar ao Menu Principal\n");
+        printf("--------------------------------------------------\n");
+        printf("Escolha uma opcao: ");
+        scanf("%d", &opcao);
 
-    int ano_inicial = lerAno("Ano inicial: ", 0);
-    int ano_final = lerAno("Ano final: ", 0);
+        switch (opcao) {
+            case 1:
+                relatoriopormarca();
+                break;
+            case 2:
+                exibircabecalho("RELATORIO: Por Ano");
+                printf(" Relatorio a ser implementado por Gustavo:)\n");
+                pausar();
+                break;
+            case 0:
+                break;
+            default:
+                printf("\nOpcao invalida!\n");
+                pausar();
+        }
+    } while (opcao != 0);
+}
 
-    if (ano_inicial > ano_final) { // aceita o intervalo digitado ao contrario
-        int temp = ano_inicial;
-        ano_inicial = ano_final;
-        ano_final = temp;
-    }
+void listarveiculos() {
+    exibircabecalho("LISTAGEM DE VEICULOS");
 
     FILE *file = fopen(ARQUIVO_BIN, "rb");
     if (file == NULL) {
@@ -531,34 +248,153 @@ void relatorioPorAno() {
         return;
     }
 
-    Veiculo lista[MAX_VEICULOS];
-    Veiculo v;
-    int total = 0;
-    while (total < MAX_VEICULOS && fread(&v, sizeof(Veiculo), 1, file) == 1) {
-        if (v.ano_fabricacao >= ano_inicial && v.ano_fabricacao <= ano_final) {
-            lista[total] = v;
-            total++;
-        }
+    veiculo v;
+    int i = 0;
+    while (fread(&v, sizeof(veiculo), 1, file) == 1) {
+        printf("*Veiculo %d*\n", i + 1);
+        printf("Placa: %s\n", v.placa);
+        printf("Marca: %s\n", v.marca);
+        printf("Modelo: %s\n", v.modelo);
+        printf("Ano de Fabricacao: %d\n", v.anofabricacao);
+        printf("----------------------------------------\n");
+        i++;
     }
     fclose(file);
 
-    if (total == 0) {
-        printf("\nNenhum veiculo encontrado entre %d e %d.\n", ano_inicial, ano_final);
+    if (i == 0) {
+        printf("\nNao ha veiculos cadastrados!\n");
+    }
+    pausar();
+}
+
+int buscarindiceplaca(char *placabuscada) {
+    FILE *file = fopen(ARQUIVO_BIN, "rb");
+    if (file == NULL) {
+        return -1;
+    }
+
+    veiculo v;
+    int i = 0;
+    while (fread(&v, sizeof(veiculo), 1, file) == 1) {
+        if (strcasecmp(v.placa, placabuscada) == 0) {
+            fclose(file);
+            return i;
+        }
+        i++;
+    }
+    fclose(file);
+    return -1;
+}
+
+int anoatual() {
+    time_t agora = time(NULL);
+    struct tm *t = localtime(&agora);
+    return t->tm_year + 1900;
+}
+
+int anovalido(int ano) {
+    return ano >= ANO_MINIMO && ano <= anoatual() + 1;
+}
+
+int ler_ano(char *mensagem, int permitirzero) {
+    int ano;
+    while (1) {
+        printf("%s", mensagem);
+        if (scanf("%d", &ano) != 1) {
+            int c;
+            while ((c = getchar()) != '\n' && c != EOF);  // descarta entrada invalida
+            ano = -1;
+        }
+        if ((permitirzero && ano == 0) || anovalido(ano)) {
+            return ano;
+        }
+        printf("Ano invalido! Informe um ano entre %d e %d.\n", ANO_MINIMO, anoatual() + 1);
+    }
+}
+
+
+void alterarveiculo(){
+    exibircabecalho("ALTERACAO DE VEICULO");
+
+    char chave_primaria[10];
+    printf("Digite a placa do veiculo que deseja alterar: ");
+    scanf(" %[^\n]", chave_primaria);
+
+    int i = buscarindiceplaca(chave_primaria);
+    if (i == -1) {
+        printf("\nVeiculo com a placa '%s' nao encontrado!\n", chave_primaria);
         pausar();
         return;
     }
 
-    quickSort(lista, 0, total - 1, compararPorAno);
-
-    printf("\nVeiculos fabricados entre %d e %d (ordenados por ano e modelo):\n\n",
-           ano_inicial, ano_final);
-    for (int i = 0; i < total; i++) {
-        printf("Ano de Fabricacao: %d\n", lista[i].ano_fabricacao);
-        printf("Marca: %s\n", lista[i].marca);
-        printf("Modelo: %s\n", lista[i].modelo);
-        printf("Placa: %s\n", lista[i].placa);
-        printf("----------------------------------------\n");
+     veiculo alterado;
+    FILE *file = fopen(ARQUIVO_BIN, "rb");
+    if (file == NULL) {
+        printf("\nERRO: Nao foi possivel abrir o arquivo!\n");
+        pausar();
+        return;
     }
-    printf("Total: %d veiculo(s)\n", total);
+    fseek(file, (long)i * sizeof(veiculo), SEEK_SET);
+    fread(&alterado, sizeof(veiculo), 1, file);
+    fclose(file);
+
+    printf("\nDados atuais:\n");
+    printf("Placa: %s\n", alterado.placa);
+    printf("Marca: %s\n", alterado.marca);
+    printf("Modelo: %s\n", alterado.modelo);
+    printf("Ano de Fabricacao: %d\n", alterado.anofabricacao);
+    printf("\nDigite os novos dados ('-' mantem o valor atual; no ano, use 0).\n\n");
+
+    veiculo novo = alterado;
+    char temporario[30];
+
+   
+    int placaok;
+    do {
+        placaok = 1;
+        printf("Nova Placa [%s]: ", alterado.placa);
+        scanf(" %[^\n]", temporario);
+
+        if (strcmp(temporario, "-") != 0) {
+           
+            if (strcasecmp(temporario, alterado.placa) != 0 && verificarplacaexiste(temporario)) {
+                printf("Ja existe um veiculo com a placa '%s'! Tente outra.\n", temporario);
+                placaok = 0;
+            } else {
+                strcpy(novo.placa, temporario);
+            }
+        }
+    } while (!placaok);
+
+    printf("Nova Marca [%s]: ", alterado.marca);
+    scanf(" %[^\n]", temporario);
+    if (strcmp(temporario, "-") != 0) {
+        strcpy(novo.marca, temporario);
+    }
+
+    printf("Novo Modelo [%s]: ", alterado.modelo);
+    scanf(" %[^\n]", temporario);
+    if (strcmp(temporario, "-") != 0) {
+        strcpy(novo.modelo, temporario);
+    }
+
+    char msg_ano[60];
+    sprintf(msg_ano, "Novo Ano de Fabricacao [%d]: ", alterado.anofabricacao);
+    int ano = ler_ano(msg_ano, 1);
+    if (ano != 0) {
+        novo.anofabricacao = ano;
+    }
+
+    file = fopen(ARQUIVO_BIN, "r+b");
+    if (file == NULL) {
+        printf("\nERRO: Nao foi possivel abrir o arquivo para gravacao!\n");
+        pausar();
+        return;
+    }
+    fseek(file, (long)i * sizeof(veiculo), SEEK_SET);
+    fwrite(&novo, sizeof(veiculo), 1, file);
+    fclose(file);
+
+    printf("\n Veiculo alterado com sucesso!\n");
     pausar();
 }
