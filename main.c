@@ -45,7 +45,10 @@ int verificarPlacaExiste(const char *placa_buscada);
 void cadastrarVeiculo();
 void listarVeiculos();
 void alterarVeiculo();
+void exibirVeiculo(const Veiculo *v);
+void menuBusca();
 void buscarVeiculoPorModelo();
+void buscarVeiculoPorPlaca();
 void excluirVeiculo();
 void menuRelatorios();
 void relatorioPorMarca();
@@ -78,7 +81,7 @@ int main() {
                 alterarVeiculo();
                 break;
             case 4:
-                buscarVeiculoPorModelo();
+                menuBusca();
                 break;
             case 5:
                 excluirVeiculo();
@@ -110,7 +113,7 @@ void limparTela() {
     #endif
 }
 
-// Utilização de fgets para manter a limpeza do buffer
+// Leitura usando fgets para já chegar limpa
 void pausar() {
     printf("\nPressione ENTER para continuar...");
     descartarRestoLinha();
@@ -229,7 +232,7 @@ void trocarVeiculos(Veiculo *a, Veiculo *b) {
     *b = temp;
 }
 
-// Quick sort para ordenação mais rápida dos veículos. O pivo e o elemento do meio, para evitar o pior caso O(n^2) em listas ja ordenadas.
+// Quick sort para melhor otimização e permitir tratar mais dados. O pivo e o elemento do meio, para evitar o pior caso O(n^2) em listas ja ordenadas.
 void quickSort(Veiculo *lista, int inicio, int fim,
                int (*comparar)(const Veiculo *, const Veiculo *)) {
     if (inicio >= fim) {
@@ -237,7 +240,7 @@ void quickSort(Veiculo *lista, int inicio, int fim,
     }
 
     int meio = inicio + (fim - inicio) / 2;
-    trocarVeiculos(&lista[meio], &lista[fim]); // leva o pivo para o fim
+    trocarVeiculos(&lista[meio], &lista[fim]);
 
     int i = inicio;
     for (int j = inicio; j < fim; j++) {
@@ -246,7 +249,7 @@ void quickSort(Veiculo *lista, int inicio, int fim,
             i++;
         }
     }
-    trocarVeiculos(&lista[i], &lista[fim]); // pivo na posicao final
+    trocarVeiculos(&lista[i], &lista[fim]); 
 
     quickSort(lista, inicio, i - 1, comparar);
     quickSort(lista, i + 1, fim, comparar);
@@ -265,7 +268,7 @@ int compararPorModelo(const Veiculo *a, const Veiculo *b) {
    ACESSO AO ARQUIVO
    ================================================= */
 
-// Retorna o indice do registro (ou -1) e, se "encontrado" nao for NULL. COpiando o veiculo para utilizar apenas uma leitura de arquivo.
+// Retorna o indice do registro (ou -1) e, se "encontrado" nao for NULL, copia o veiculo para ele. Desse modo, uma única leitura no arquivo revolve
 int buscarIndicePlaca(const char *placa_buscada, Veiculo *encontrado) {
     FILE *file = fopen(ARQUIVO_BIN, "rb");
     if (file == NULL) {
@@ -275,7 +278,7 @@ int buscarIndicePlaca(const char *placa_buscada, Veiculo *encontrado) {
     Veiculo v;
     int i = 0;
     while (fread(&v, sizeof(Veiculo), 1, file) == 1) {
-        // comparacao sem caixa mantem compatibilidade com placas antigas gravadas em minusculas
+        // comparacao sem caixa (ignora a diferença de maiusculo e minúsculo) mantem compatibilidade com placas antigas gravadas em minusculas
         if (compararSemCaixa(v.placa, placa_buscada) == 0) {
             if (encontrado != NULL) {
                 *encontrado = v;
@@ -365,7 +368,6 @@ void alterarVeiculo() {
     lerTexto("Digite a placa do veiculo que deseja alterar: ", chave_primaria, sizeof(chave_primaria));
     normalizarPlaca(chave_primaria);
 
-    // Uma unica leitura: ja devolve o indice e os dados atuais
     Veiculo alterado;
     int i = buscarIndicePlaca(chave_primaria, &alterado);
     if (i == -1) {
@@ -384,7 +386,7 @@ void alterarVeiculo() {
     Veiculo novo = alterado;
     char mensagem[80];
     char placa_temp[sizeof(novo.placa)];
-    char texto_temp[sizeof(novo.marca)]; // marca e modelo tem o mesmo tamanho
+    char texto_temp[sizeof(novo.marca)];
 
     int placa_ok;
     do {
@@ -435,10 +437,45 @@ void alterarVeiculo() {
     pausar();
 }
 
-// READ: busca pelo modelo (sem diferenciar maiusculas/minusculas).
-// Pode haver varios veiculos do mesmo modelo, entao exibe todos.
+// Imprime os dados de um veiculo (reaproveitado por busca e exclusao)
+void exibirVeiculo(const Veiculo *v) {
+    printf("Placa: %s\n", v->placa);
+    printf("Marca: %s\n", v->marca);
+    printf("Modelo: %s\n", v->modelo);
+    printf("Ano de Fabricacao: %d\n", v->ano_fabricacao);
+}
+
+void menuBusca() {
+    int opcao;
+    do {
+        exibirCabecalho("BUSCA DE VEICULO");
+        printf("1. Buscar por Modelo\n");
+        printf("2. Buscar por Placa\n");
+        printf("0. Voltar ao Menu Principal\n");
+        printf("--------------------------------------------------\n");
+        if (!lerInteiro("Escolha uma opcao: ", &opcao)) {
+            opcao = -1;
+        }
+
+        switch (opcao) {
+            case 1:
+                buscarVeiculoPorModelo();
+                break;
+            case 2:
+                buscarVeiculoPorPlaca();
+                break;
+            case 0:
+                break;
+            default:
+                printf("\nOpcao invalida!\n");
+                pausar();
+        }
+    } while (opcao != 0);
+}
+
+// READ: busca pelo modelo.
 void buscarVeiculoPorModelo() {
-    exibirCabecalho("BUSCA DE VEICULO");
+    exibirCabecalho("BUSCA POR MODELO");
 
     char modelo[30];
     lerTexto("Digite o modelo: ", modelo, sizeof(modelo));
@@ -457,10 +494,7 @@ void buscarVeiculoPorModelo() {
             if (encontrados == 0) {
                 printf("\nVeiculos encontrados:\n\n");
             }
-            printf("Placa: %s\n", v.placa);
-            printf("Marca: %s\n", v.marca);
-            printf("Modelo: %s\n", v.modelo);
-            printf("Ano de Fabricacao: %d\n", v.ano_fabricacao);
+            exibirVeiculo(&v);
             printf("----------------------------------------\n");
             encontrados++;
         }
@@ -475,9 +509,26 @@ void buscarVeiculoPorModelo() {
     pausar();
 }
 
+// READ: busca pela placa.
+void buscarVeiculoPorPlaca() {
+    exibirCabecalho("BUSCA POR PLACA");
+
+    char placa[10];
+    lerTexto("Digite a placa: ", placa, sizeof(placa));
+    normalizarPlaca(placa);
+
+    Veiculo encontrado;
+    if (buscarIndicePlaca(placa, &encontrado) == -1) {
+        printf("\nNenhum veiculo encontrado com a placa '%s'.\n", placa);
+    } else {
+        printf("\nVeiculo encontrado:\n\n");
+        exibirVeiculo(&encontrado);
+    }
+    pausar();
+}
+
 // DELETE: exclusao fisica pela placa.
-// Copia todos os registros, exceto o excluido, para um arquivo temporario
-// e depois substitui o original por ele.
+// Copia todos os registros, exceto o excluido, para um arquivo temporario e depois substitui o original por ele.
 void excluirVeiculo() {
     exibirCabecalho("EXCLUSAO DE VEICULO");
 
@@ -493,10 +544,7 @@ void excluirVeiculo() {
     }
 
     printf("\nVeiculo encontrado:\n");
-    printf("Placa: %s\n", excluido.placa);
-    printf("Marca: %s\n", excluido.marca);
-    printf("Modelo: %s\n", excluido.modelo);
-    printf("Ano de Fabricacao: %d\n", excluido.ano_fabricacao);
+    exibirVeiculo(&excluido);
 
     char confirmacao[4];
     lerTexto("\nConfirma a exclusao? (S/N): ", confirmacao, sizeof(confirmacao));
@@ -580,8 +628,7 @@ void relatorioPorMarca() {
     Veiculo v;
     int total = 0;
     while (total < MAX_VEICULOS && fread(&v, sizeof(Veiculo), 1, file) == 1) {
-        // aqui vai listar apenas os veiculos que possuem a marca digitada pelo usuario
-        // nao e case sensitive
+        // aqui vai listar apenas os veiculos que possuem a marca digitada pelo usuario nao é case sensitive
         if (compararSemCaixa(v.marca, marca) == 0) {
             lista[total] = v;
             total++;
