@@ -12,6 +12,7 @@ typedef struct {
 } Veiculo;
 
 #define ARQUIVO_BIN "veiculos.bin"
+#define ARQUIVO_TMP "veiculos.tmp"
 #define ANO_MINIMO 1920
 #define MAX_VEICULOS 1000
 
@@ -35,7 +36,6 @@ void trocarVeiculos(Veiculo *a, Veiculo *b);
 void quickSort(Veiculo *lista, int inicio, int fim,
                int (*comparar)(const Veiculo *, const Veiculo *));
 int compararPorModelo(const Veiculo *a, const Veiculo *b);
-int compararPorAno(const Veiculo *a, const Veiculo *b);
 
 /* ---------- Acesso ao arquivo ---------- */
 int buscarIndicePlaca(const char *placa_buscada, Veiculo *encontrado);
@@ -45,6 +45,8 @@ int verificarPlacaExiste(const char *placa_buscada);
 void cadastrarVeiculo();
 void listarVeiculos();
 void alterarVeiculo();
+void buscarVeiculoPorModelo();
+void excluirVeiculo();
 void menuRelatorios();
 void relatorioPorMarca();
 void relatorioPorAno();
@@ -76,12 +78,10 @@ int main() {
                 alterarVeiculo();
                 break;
             case 4:
-                exibirCabecalho("BUSCA DE VEICULO");
-                pausar();
+                buscarVeiculoPorModelo();
                 break;
             case 5:
-                exibirCabecalho("EXCLUSAO DE VEICULO");
-                pausar();
+                excluirVeiculo();
                 break;
             case 6:
                 menuRelatorios();
@@ -110,7 +110,7 @@ void limparTela() {
     #endif
 }
 
-// Toda leitura usa fgets, para o buffer chegar limpo
+// Utilização de fgets para manter a limpeza do buffer
 void pausar() {
     printf("\nPressione ENTER para continuar...");
     descartarRestoLinha();
@@ -199,6 +199,7 @@ int lerAno(const char *mensagem, int permitir_zero) {
 /* =================================================
    UTILITARIOS DE TEXTO
    ================================================= */
+
 int compararSemCaixa(const char *a, const char *b) {
     while (*a != '\0' && *b != '\0') {
         int diferenca = tolower((unsigned char)*a) - tolower((unsigned char)*b);
@@ -219,15 +220,16 @@ void normalizarPlaca(char *placa) {
 }
 
 /* =================================================
-   ORDENACAO 
+   ORDENACAO (QUICK SORT MANUAL)
    ================================================= */
+
 void trocarVeiculos(Veiculo *a, Veiculo *b) {
     Veiculo temp = *a;
     *a = *b;
     *b = temp;
 }
 
-// Quick sort generico: o criterio de ordenacao vem pela funcao "comparar".
+// Quick sort para ordenação mais rápida dos veículos. O pivo e o elemento do meio, para evitar o pior caso O(n^2) em listas ja ordenadas.
 void quickSort(Veiculo *lista, int inicio, int fim,
                int (*comparar)(const Veiculo *, const Veiculo *)) {
     if (inicio >= fim) {
@@ -250,24 +252,20 @@ void quickSort(Veiculo *lista, int inicio, int fim,
     quickSort(lista, i + 1, fim, comparar);
 }
 
+// Ordena por modelo e desempata por marca (ex.: "Onix" da Chevrolet antes de outro "Onix")
 int compararPorModelo(const Veiculo *a, const Veiculo *b) {
-    return compararSemCaixa(a->modelo, b->modelo);
-}
-
-// Ordena por ano e desempata por modelo
-int compararPorAno(const Veiculo *a, const Veiculo *b) {
-    if (a->ano_fabricacao != b->ano_fabricacao) {
-        return a->ano_fabricacao - b->ano_fabricacao;
+    int resultado = compararSemCaixa(a->modelo, b->modelo);
+    if (resultado != 0) {
+        return resultado;
     }
-    return compararSemCaixa(a->modelo, b->modelo);
+    return compararSemCaixa(a->marca, b->marca);
 }
 
 /* =================================================
    ACESSO AO ARQUIVO
    ================================================= */
 
-// Retorna o indice do registro (ou -1) e, se "encontrado" nao for NULL,
-// copia o veiculo para ele. Assim uma unica leitura do arquivo resolve.
+// Retorna o indice do registro (ou -1) e, se "encontrado" nao for NULL. COpiando o veiculo para utilizar apenas uma leitura de arquivo.
 int buscarIndicePlaca(const char *placa_buscada, Veiculo *encontrado) {
     FILE *file = fopen(ARQUIVO_BIN, "rb");
     if (file == NULL) {
@@ -437,6 +435,106 @@ void alterarVeiculo() {
     pausar();
 }
 
+// READ: busca pelo modelo (sem diferenciar maiusculas/minusculas).
+// Pode haver varios veiculos do mesmo modelo, entao exibe todos.
+void buscarVeiculoPorModelo() {
+    exibirCabecalho("BUSCA DE VEICULO");
+
+    char modelo[30];
+    lerTexto("Digite o modelo: ", modelo, sizeof(modelo));
+
+    FILE *file = fopen(ARQUIVO_BIN, "rb");
+    if (file == NULL) {
+        printf("\nNao ha veiculos cadastrados!\n");
+        pausar();
+        return;
+    }
+
+    Veiculo v;
+    int encontrados = 0;
+    while (fread(&v, sizeof(Veiculo), 1, file) == 1) {
+        if (compararSemCaixa(v.modelo, modelo) == 0) {
+            if (encontrados == 0) {
+                printf("\nVeiculos encontrados:\n\n");
+            }
+            printf("Placa: %s\n", v.placa);
+            printf("Marca: %s\n", v.marca);
+            printf("Modelo: %s\n", v.modelo);
+            printf("Ano de Fabricacao: %d\n", v.ano_fabricacao);
+            printf("----------------------------------------\n");
+            encontrados++;
+        }
+    }
+    fclose(file);
+
+    if (encontrados == 0) {
+        printf("\nNenhum veiculo encontrado com o modelo '%s'.\n", modelo);
+    } else {
+        printf("Total: %d veiculo(s)\n", encontrados);
+    }
+    pausar();
+}
+
+// DELETE: exclusao fisica pela placa.
+// Copia todos os registros, exceto o excluido, para um arquivo temporario
+// e depois substitui o original por ele.
+void excluirVeiculo() {
+    exibirCabecalho("EXCLUSAO DE VEICULO");
+
+    char placa[10];
+    lerTexto("Digite a placa do veiculo que deseja excluir: ", placa, sizeof(placa));
+    normalizarPlaca(placa);
+
+    Veiculo excluido;
+    if (buscarIndicePlaca(placa, &excluido) == -1) {
+        printf("\nVeiculo com a placa '%s' nao encontrado!\n", placa);
+        pausar();
+        return;
+    }
+
+    printf("\nVeiculo encontrado:\n");
+    printf("Placa: %s\n", excluido.placa);
+    printf("Marca: %s\n", excluido.marca);
+    printf("Modelo: %s\n", excluido.modelo);
+    printf("Ano de Fabricacao: %d\n", excluido.ano_fabricacao);
+
+    char confirmacao[4];
+    lerTexto("\nConfirma a exclusao? (S/N): ", confirmacao, sizeof(confirmacao));
+    if (toupper((unsigned char)confirmacao[0]) != 'S') {
+        printf("\nExclusao cancelada.\n");
+        pausar();
+        return;
+    }
+
+    FILE *origem = fopen(ARQUIVO_BIN, "rb");
+    FILE *destino = fopen(ARQUIVO_TMP, "wb");
+    if (origem == NULL || destino == NULL) {
+        printf("\nERRO: Nao foi possivel abrir os arquivos para exclusao!\n");
+        if (origem != NULL) fclose(origem);
+        if (destino != NULL) fclose(destino);
+        pausar();
+        return;
+    }
+
+    Veiculo v;
+    while (fread(&v, sizeof(Veiculo), 1, origem) == 1) {
+        if (compararSemCaixa(v.placa, placa) != 0) {
+            fwrite(&v, sizeof(Veiculo), 1, destino);
+        }
+    }
+    fclose(origem);
+    fclose(destino);
+
+    if (remove(ARQUIVO_BIN) != 0 || rename(ARQUIVO_TMP, ARQUIVO_BIN) != 0) {
+        printf("\nERRO: Nao foi possivel atualizar o arquivo de dados!\n");
+        pausar();
+        return;
+    }
+
+    printf("\n Veiculo excluido com sucesso!\n");
+    pausar();
+}
+
 void menuRelatorios() {
     int opcao;
     do {
@@ -478,7 +576,7 @@ void relatorioPorMarca() {
         return;
     }
 
-    Veiculo lista[MAX_VEICULOS]; // defini um valor fixo para o tamanho do array, mas poderia ser dinamico
+    Veiculo lista[MAX_VEICULOS];
     Veiculo v;
     int total = 0;
     while (total < MAX_VEICULOS && fread(&v, sizeof(Veiculo), 1, file) == 1) {
@@ -511,18 +609,10 @@ void relatorioPorMarca() {
 }
 
 // Mesma estrutura do relatorio por marca: filtrar -> ordenar -> imprimir.
-// Aceita um intervalo de anos; para um ano so, basta informar o mesmo ano duas vezes.
 void relatorioPorAno() {
     exibirCabecalho("RELATORIO: Por Ano de Fabricacao");
 
-    int ano_inicial = lerAno("Ano inicial: ", 0);
-    int ano_final = lerAno("Ano final: ", 0);
-
-    if (ano_inicial > ano_final) { // aceita o intervalo digitado ao contrario
-        int temp = ano_inicial;
-        ano_inicial = ano_final;
-        ano_final = temp;
-    }
+    int ano = lerAno("Digite o ano de fabricacao: ", 0);
 
     FILE *file = fopen(ARQUIVO_BIN, "rb");
     if (file == NULL) {
@@ -535,7 +625,7 @@ void relatorioPorAno() {
     Veiculo v;
     int total = 0;
     while (total < MAX_VEICULOS && fread(&v, sizeof(Veiculo), 1, file) == 1) {
-        if (v.ano_fabricacao >= ano_inicial && v.ano_fabricacao <= ano_final) {
+        if (v.ano_fabricacao == ano) {
             lista[total] = v;
             total++;
         }
@@ -543,19 +633,17 @@ void relatorioPorAno() {
     fclose(file);
 
     if (total == 0) {
-        printf("\nNenhum veiculo encontrado entre %d e %d.\n", ano_inicial, ano_final);
+        printf("\nNenhum veiculo encontrado do ano %d.\n", ano);
         pausar();
         return;
     }
 
-    quickSort(lista, 0, total - 1, compararPorAno);
+    quickSort(lista, 0, total - 1, compararPorModelo);
 
-    printf("\nVeiculos fabricados entre %d e %d (ordenados por ano e modelo):\n\n",
-           ano_inicial, ano_final);
+    printf("\nVeiculos de %d (ordem alfabetica por modelo):\n\n", ano);
     for (int i = 0; i < total; i++) {
-        printf("Ano de Fabricacao: %d\n", lista[i].ano_fabricacao);
-        printf("Marca: %s\n", lista[i].marca);
         printf("Modelo: %s\n", lista[i].modelo);
+        printf("Marca: %s\n", lista[i].marca);
         printf("Placa: %s\n", lista[i].placa);
         printf("----------------------------------------\n");
     }
